@@ -41,7 +41,7 @@ def gitlab_part(snap: Snapshot, source: str, url: str) -> dict:
     projects = Access(snap).project_keys()
     bots = sum(1 for u in snap.users.values() if u.bot)
     return {
-        "url": url, "source": source, "root": snap.nodes[snap.root].path if snap.root in snap.nodes else snap.root,
+        "url": url, "source": source, "roots": [snap.nodes[r].path if r in snap.nodes else r for r in (snap.roots or [snap.root])],
         "groups": len(snap.nodes) - len(projects), "projects": len(projects),
         "people": len(snap.users) - bots, "bots": bots, "group_invites": len(snap.invites),
         "warnings": list(snap.warnings),

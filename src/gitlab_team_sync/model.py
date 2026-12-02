@@ -105,6 +105,8 @@ class Snapshot:
     # project key -> {user id -> level} from `members/all`
     oracle: dict[str, dict[int, int]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    # Every group the reading started from, when there are several. `root` is the first.
+    roots: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -320,6 +322,7 @@ def audit(snap: Snapshot, teams: list[Team], role_map: dict[int, str] | None = N
 def snapshot_to_dict(snap: Snapshot) -> dict:
     return {
         "root": snap.root,
+        "roots": list(snap.roots),
         "nodes": [vars(n) for n in snap.nodes.values()],
         "users": [{**vars(u), "emails": list(u.emails)} for u in snap.users.values()],
         "grants": [vars(g) for g in snap.grants],
@@ -332,6 +335,7 @@ def snapshot_to_dict(snap: Snapshot) -> dict:
 def snapshot_from_dict(d: dict) -> Snapshot:
     return Snapshot(
         root=d["root"],
+        roots=list(d.get("roots") or []),
         nodes={n["key"]: Node(**n) for n in d["nodes"]},
         users={u["id"]: User(**{**u, "emails": tuple(u.get("emails", ()))}) for u in d["users"]},
         grants=[Grant(**g) for g in d["grants"]],

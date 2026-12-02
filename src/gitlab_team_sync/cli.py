@@ -25,11 +25,12 @@ def _load(args: argparse.Namespace) -> Snapshot:
     if args.snapshot:
         with open(args.snapshot) as fh:
             return snapshot_from_dict(json.load(fh))
-    if not args.root:
+    roots = [r.strip() for given in (args.root or []) for r in given.split(",") if r.strip()]
+    if not roots:
         raise GitLabError("Give --root <group> to read GitLab, or --snapshot <file>.")
     gl = GitLab(os.environ.get("GITLAB_TOKEN", ""), args.gitlab_url)
-    snap = read_snapshot(gl, args.root, with_oracle=not args.no_oracle)
-    print(f"read {args.root}: {gl.calls} GitLab calls", file=sys.stderr)
+    snap = read_snapshot(gl, roots, with_oracle=not args.no_oracle)
+    print(f"read {', '.join(roots)}: {gl.calls} GitLab calls", file=sys.stderr)
     return snap
 
 
@@ -222,7 +223,8 @@ def main(argv: list[str] | None = None) -> int:
                            ("plan", cmd_plan, "show the teams GitLab access calls for and check them"),
                            ("apply", cmd_apply, "show the plan, then make the changes on Semgrep")):
         p = sub.add_parser(name, help=text)
-        p.add_argument("--root", help="GitLab group to read: id or full path")
+        p.add_argument("--root", action="append",
+                       help="GitLab group to read: id or full path. Repeat it, or separate with commas, for several groups")
         p.add_argument("--snapshot", help="use a saved snapshot instead of reading GitLab")
         p.add_argument("--gitlab-url", default=os.environ.get("GITLAB_URL", DEFAULT_URL))
         p.add_argument("--no-oracle", action="store_true", help="skip reading GitLab's own member list per project")

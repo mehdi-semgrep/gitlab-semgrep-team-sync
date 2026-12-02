@@ -48,7 +48,7 @@ uv run gitlab-team-sync plan --root <group> --semgrep-deployment <id>
 uv run gitlab-team-sync apply --root <group> --semgrep-deployment <id>
 ```
 
-`<group>` is the GitLab group's full path or numeric id. `<id>` is the numeric Semgrep deployment id.
+`<group>` is the GitLab group's full path or numeric id; give several as `--root a --root b` or `--root a,b`. `<id>` is the numeric Semgrep deployment id.
 
 ## Documentation
 
@@ -66,7 +66,7 @@ For `plan` and `apply`:
 
 | Option | Meaning |
 |---|---|
-| `--root GROUP` | GitLab group to mirror: full path or numeric id |
+| `--root GROUP` | GitLab group to mirror: full path or numeric id. For several groups, repeat the option or separate them with commas |
 | `--semgrep-deployment ID` | Numeric Semgrep deployment id. Without it, `plan` only shows the teams GitLab calls for |
 | `--identity-map file.json` | GitLab username to email, for people the automatic matching does not cover. See `examples/identity-map.example.json` |
 | `--max-removals N` | Stop if the plan removes more than N members or projects in total. Default 25 |
@@ -81,7 +81,7 @@ For `plan` and `apply`:
 
 ```sh
 uv sync
-uv run pytest     # 324 tests, no network needed
+uv run pytest     # 328 tests, no network needed
 ```
 
 | File | Role |

@@ -71,10 +71,11 @@ The first run has no removals, so the removal limit does not come into play. The
 
 **Step 4. Confirm with a real person.** Ask one non-admin user to open Semgrep and check that they see the projects they should, and none they should not. Then run `apply` again: it should report `Nothing to apply`.
 
-Point `--root` at a top-level group, and use one root per Semgrep deployment.
+Point `--root` at a top-level group. If you have several top-level groups, give them all in the same run: `--root group-a --root group-b`, or `--root group-a,group-b`.
 
-- A subgroup is not supported as the root. Access that people inherit from the groups above it is not read; as soon as one person has such access, the check against GitLab's member lists fails and the run stops with exit code 2.
-- Do not run the tool against the same Semgrep deployment with two different roots. Each run treats the managed teams it does not find under its own root as no longer needed and deletes them.
+- **All groups in one run.** Each run treats the managed teams it does not find under the groups it was given as no longer needed, and deletes them. Two separate runs with different groups against one Semgrep deployment would undo each other.
+- **Groups are read into one picture.** A group invited from one of them into another is followed like any other invite.
+- **A subgroup is not supported as a root.** Access that people inherit from the groups above it is not read; as soon as one person has such access, the check against GitLab's member lists fails and the run stops with exit code 2.
 
 To go step by step instead, stay on `plan` until the output looks right for the whole group.
 
@@ -96,7 +97,7 @@ In a **private** GitLab project that holds this repository:
    |---|---|---|
    | `GITLAB_TOKEN` | the GitLab token | masked, protected |
    | `SEMGREP_API_TOKEN` | the Semgrep token | masked, protected |
-   | `SYNC_GITLAB_GROUP` | the group's full path or id | |
+   | `SYNC_GITLAB_GROUP` | the group's full path or id; several separated by commas | |
    | `SEMGREP_DEPLOYMENT` | the deployment id | |
    | `SYNC_MAX_REMOVALS` | optional, default 25 | |
    | `SYNC_IDENTITY_MAP` | optional, a "File" type variable holding the identity map | |

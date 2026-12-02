@@ -37,6 +37,7 @@ def test_apply_leaves_one_record_with_the_reading_the_reasons_and_the_changes(mo
     assert rec["command"] == "apply" and rec["exit_code"] == 0 and rec["outcome"] == "done"
     assert rec["started_at"] <= rec["finished_at"] and rec["record_version"] == 1
     assert rec["gitlab"]["projects"] == 2 and len(rec["gitlab"]["reading"]["direct_members"]) == 3
+    assert rec["gitlab"]["roots"] == ["top"]
     assert rec["role_map"] == {"20": "readonly", "30": "member", "40": "manager", "50": "manager"}
     wanted = {w["key"]: w for w in rec["teams_wanted"]}
     assert wanted[t.keys["top/a"]]["members"] == {"user2": "member"} and "direct members" in wanted[t.keys["top/a"]]["why"]

@@ -80,25 +80,44 @@ def _pid(i: int) -> str:
     return f"p{i}"
 
 
-def read_snapshot(gl: GitLab, root: str, *, with_oracle: bool = True) -> Snapshot:
-    """Read a group tree: groups, projects, direct members, invites and (optionally) GitLab's own answer.
+def read_snapshot(gl: GitLab, root, *, with_oracle: bool = True) -> Snapshot:
+    """Read one or more group trees: groups, projects, direct members, invites and (optionally) GitLab's own answer.
 
-    `root` is a group id or full path. Cost: about two calls per group, one or two per project,
-    one per distinct user.
+    `root` is a group id or full path, or a list of them. Several groups are read into one picture,
+    so a group invited from one of them into another is followed like any other invite. Cost: about
+    two calls per group, one or two per project, one per distinct user.
     """
-    top = gl.one(f"/groups/{quote(str(root), safe='')}", {"with_projects": "false"})
+    wanted = [root] if isinstance(root, (str, int)) else list(root)
+    if not wanted:
+        raise GitLabError("No GitLab group given.")
+    tops: list[dict] = []
+    group_rows: dict[int, dict] = {}
+    project_rows: dict[int, dict] = {}
+    for r in wanted:
+        top = gl.one(f"/groups/{quote(str(r), safe='')}", {"with_projects": "false"})
+        if any(t["id"] == top["id"] for t in tops):
+            continue  # the same group given twice
+        tops.append(top)
+        group_rows[top["id"]] = top  # this row carries the group's invites
+        for g in gl.many(f"/groups/{top['id']}/descendant_groups"):
+            group_rows.setdefault(g["id"], g)
+        for p in gl.many(f"/groups/{top['id']}/projects", {"include_subgroups": "true", "with_shared": "false"}):
+            project_rows.setdefault(p["id"], p)
+    top_ids = {t["id"] for t in tops}
+    read_as = ", ".join(t["full_path"] for t in tops)
+    groups, projects = list(group_rows.values()), list(project_rows.values())
+
     warnings: list[str] = []
-    if top.get("parent_id"):
-        warnings.append(
-            f"{top['full_path']} is not a top-level group: access inherited from the groups above it is not read."
-        )
-    groups = [top] + gl.many(f"/groups/{top['id']}/descendant_groups")
+    for top in tops:
+        if top.get("parent_id") and top["parent_id"] not in group_rows:
+            warnings.append(
+                f"{top['full_path']} is not a top-level group: access inherited from the groups above it is not read."
+            )
     nodes: dict[str, Node] = {}
     for g in groups:
-        is_root = g["id"] == top["id"]
-        nodes[_gid(g["id"])] = Node(_gid(g["id"]), g["full_path"], None if is_root else _gid(g["parent_id"]))
-
-    projects = gl.many(f"/groups/{top['id']}/projects", {"include_subgroups": "true", "with_shared": "false"})
+        # A group whose parent was not read is a root of the picture.
+        parent = _gid(g["parent_id"]) if g.get("parent_id") in group_rows else None
+        nodes[_gid(g["id"])] = Node(_gid(g["id"]), g["full_path"], parent)
     for p in projects:
         nodes[_pid(p["id"])] = Node(_pid(p["id"]), p["path_with_namespace"], _gid(p["namespace"]["id"]), p.get("web_url"))
 
@@ -132,7 +151,7 @@ def read_snapshot(gl: GitLab, root: str, *, with_oracle: bool = True) -> Snapsho
     for g in groups:
         key = _gid(g["id"])
         take_members(key, gl.many(f"/groups/{g['id']}/members"))
-        detail = g if g["id"] == top["id"] else gl.one(f"/groups/{g['id']}", {"with_projects": "false"})
+        detail = g if g["id"] in top_ids else gl.one(f"/groups/{g['id']}", {"with_projects": "false"})
         take_invites(key, detail.get("shared_with_groups"))
 
     oracle: dict[str, dict[int, int]] = {}
@@ -160,7 +179,7 @@ def read_snapshot(gl: GitLab, root: str, *, with_oracle: bool = True) -> Snapsho
         nodes[key] = Node(key, info["full_path"], None)
         take_members(key, rows)
         warnings.append(
-            f"Invited group {info['full_path']} is outside {top['full_path']}: its member list was taken as GitLab reports it."
+            f"Invited group {info['full_path']} is outside {read_as}: its member list was taken as GitLab reports it."
         )
 
     # Bots are only marked on the user record. GitLab adds one to every new project on some plans.
@@ -171,4 +190,4 @@ def read_snapshot(gl: GitLab, root: str, *, with_oracle: bool = True) -> Snapsho
                           detail.get("state", row.get("state", "active")) == "active",
                           tuple(sorted(emails.get(uid, ()))))
 
-    return Snapshot(_gid(top["id"]), nodes, users, grants, invites, oracle, warnings)
+    return Snapshot(_gid(tops[0]["id"]), nodes, users, grants, invites, oracle, warnings, [_gid(t["id"]) for t in tops])

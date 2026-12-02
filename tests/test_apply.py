@@ -225,3 +225,17 @@ def test_blocked_and_waiting_teams_get_no_write_calls():
     assert {p.action for p in plan.teams} == {"blocked", "waiting", "create"}
     assert result.ok and len(result.done) == 1 and fake.m[directory] == {"s3": "manager"}
     assert [e[0] for e in fake.log] == ["create", "update"]
+
+
+def test_two_top_level_groups_in_one_run_keep_each_others_teams():
+    from gitlab_team_sync.model import Node
+    t = gitlab()
+    t.nodes["g50"] = Node("g50", "second", None); t.keys["second"] = "g50"
+    t.project("second/lib"); t.grant("second", 5, DEVELOPER)
+    t.invite("top/a/p1", "second", REPORTER)  # a group of one root invited into a project of the other
+    fake = link(t)
+    plan, result = sync(t, fake)
+    assert result.ok and fake.by_name() == wanted(t) and len(fake.team_rows) == 5
+    assert not plan_for(t, fake).changed  # no team of either root is seen as left over
+    names = {n: m for n, (m, _p) in fake.by_name().items()}
+    assert names[next(n for n in names if "via second" in n)] == {"s5": "readonly"}

@@ -3,7 +3,7 @@
 # Set these under Settings > CI/CD > Variables before the first scheduled run:
 #   GITLAB_TOKEN         masked, protected. GitLab token with the read_api scope only.
 #   SEMGREP_API_TOKEN    masked, protected. Semgrep API token with the Web API scope.
-#   SYNC_GITLAB_GROUP    the GitLab group to mirror: full path or numeric id.
+#   SYNC_GITLAB_GROUP    the GitLab group to mirror: full path or numeric id. Several: separate with commas.
 #   SEMGREP_DEPLOYMENT   numeric Semgrep deployment id.
 # Optional: SYNC_MAX_REMOVALS (default 25), SYNC_IDENTITY_MAP (a "File" type variable: GitLab username -> email).
 #

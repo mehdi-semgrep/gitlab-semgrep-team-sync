@@ -84,3 +84,57 @@ def test_cli_without_token_fails_cleanly(monkeypatch, capsys):
     monkeypatch.delenv("GITLAB_TOKEN", raising=False)
     assert main(["plan", "--root", "top"]) == 1
     assert "GITLAB_TOKEN" in capsys.readouterr().err
+
+
+def mock_second_root(router):
+    """`other` (g3) read as a group of its own: one project, user 103 as Developer."""
+    router.get(f"{API}/groups/other").respond(json={"id": 3, "full_path": "other", "parent_id": None, "shared_with_groups": []})
+    router.get(f"{API}/groups/3/descendant_groups").respond(json=[])
+    router.get(f"{API}/groups/3/projects").respond(json=[{"id": 11, "path_with_namespace": "other/lib", "namespace": {"id": 3}, "shared_with_groups": []}])
+    router.get(f"{API}/groups/3/members").respond(json=[member(103, DEVELOPER)])
+    router.get(f"{API}/projects/11/members").respond(json=[])
+    router.get(f"{API}/projects/11/members/all").respond(json=[member(103, DEVELOPER)])
+
+
+@respx.mock
+def test_several_groups_are_read_into_one_picture_and_invites_between_them_are_followed():
+    mock_group(respx.mock); mock_second_root(respx.mock)
+    snap = read_snapshot(GitLab("t", "https://gitlab.example"), ["top", "other"])
+    teams = desired_teams(snap)
+    assert audit(snap, teams) == []
+    assert snap.roots == ["g1", "g3"] and snap.nodes["g1"].parent is None and snap.nodes["g3"].parent is None
+    assert {t.source: {snap.users[u].username: r for u, r in t.members.items()} for t in teams} == {
+        "direct members of top": {"u100": "manager"},
+        "direct members of top/sub": {"u101": "member"},
+        "direct members of other": {"u103": "member"},
+        "other invited into top/sub/proj": {"u103": "readonly"},  # capped by the invite, as within one group
+    }
+    assert not any("outside" in w for w in snap.warnings)  # `other` was read, not approximated
+    assert all(call.request.method == "GET" for call in respx.calls)
+
+
+@respx.mock
+def test_a_group_given_twice_or_inside_another_is_read_once():
+    mock_group(respx.mock)
+    respx.get(f"{API}/groups/top%2Fsub").respond(json={"id": 2, "full_path": "top/sub", "parent_id": 1, "shared_with_groups": []})
+    respx.get(f"{API}/groups/2/descendant_groups").respond(json=[])
+    respx.get(f"{API}/groups/2/projects").respond(json=[{
+        "id": 10, "path_with_namespace": "top/sub/proj", "namespace": {"id": 2},
+        "shared_with_groups": [{"group_id": 3, "group_full_path": "other", "group_access_level": REPORTER, "expires_at": None}]}])
+    gl = GitLab("t", "https://gitlab.example")
+    single = read_snapshot(gl, "top")
+    nested = read_snapshot(gl, ["top", "top/sub", "top"])
+    assert nested.nodes == single.nodes and nested.grants == single.grants and nested.invites == single.invites
+    assert nested.roots == ["g1", "g2"] and nested.oracle == single.oracle
+    assert nested.nodes["g2"].parent == "g1" and not any("not a top-level group" in w for w in nested.warnings)
+    assert audit(nested, desired_teams(nested)) == []
+
+
+@respx.mock
+def test_cli_takes_several_roots_repeated_or_comma_separated(monkeypatch, capsys):
+    mock_group(respx.mock); mock_second_root(respx.mock)
+    monkeypatch.setenv("GITLAB_TOKEN", "t")
+    for args in (["--root", "top", "--root", "other"], ["--root", "top, other"]):
+        assert main(["plan", *args, "--gitlab-url", "https://gitlab.example"]) == 0
+        out = capsys.readouterr().out
+        assert "Semgrep teams needed: 4" in out and "check: OK" in out and "outside" not in out

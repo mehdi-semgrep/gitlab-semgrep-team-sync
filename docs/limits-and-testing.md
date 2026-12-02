@@ -40,7 +40,7 @@ These are exercised against an in-memory stand-in for Semgrep that reproduces th
 - the run stopping because the teams do not reproduce GitLab's access (exit code 2);
 - matching by an email address from GitLab.
 
-The suite has 324 tests. It includes 200 randomly generated group trees for which the teams must give exactly the access the rules give, and 60 pairs of unrelated trees that must each converge in a single run when applied one after the other.
+The suite has 328 tests. It includes 200 randomly generated group trees for which the teams must give exactly the access the rules give, and 60 pairs of unrelated trees that must each converge in a single run when applied one after the other.
 
 ## Not yet exercised
 
@@ -48,6 +48,7 @@ The suite has 324 tests. It includes 200 randomly generated group trees for whic
 - **Self-managed GitLab.** The tool takes `--gitlab-url`, but only gitlab.com has been used.
 - **A group invited from outside the mirrored group.** Handled by reading that group's member list, with a warning; not seen live.
 - **Custom roles** and **project visibility** (`internal`, `public`). Custom roles are read by their base role. Access that comes only from a project being internal or public is not mirrored.
+- **Several top-level groups applied together.** Reading two groups in one run, with invites between them followed, was checked live without writing. An apply across two real top-level groups has not been done.
 - **Two runs at the same moment.** The pipeline's one-at-a-time setting has not been seen holding a second run back.
 - **Memberships with an expiry date.** They should drop out when GitLab stops listing them; not observed.
 - **Email matching for enterprise users**, since the test group had no verified domain.
@@ -55,7 +56,7 @@ The suite has 324 tests. It includes 200 randomly generated group trees for whic
 ## Known limits
 
 - **The mirrored group must be a top-level group.** With a subgroup as the root, access inherited from the groups above it is not read. As soon as one person has such access, the run stops at the check.
-- **One root per Semgrep deployment.** A run deletes the managed teams it does not find under its own root, so two roots against one deployment would undo each other. Several top-level GitLab groups cannot be mirrored into one deployment yet.
+- **All groups in one run.** Several top-level groups can be mirrored into one Semgrep deployment, but only by naming them all in the same run. A run deletes the managed teams it does not find under the groups it was given, so separate runs with different groups would undo each other.
 - **Renamed or moved GitLab projects.** Semgrep learns the new address only when it next syncs its project list. Until then the project is not matched and is taken out of its teams; it returns by itself afterwards.
 - **Delay.** Access is added or removed at the next run, so the schedule interval is the delay.
 - **First sign-in.** A person gets access on the first run after their first Semgrep sign-in. The tool cannot create Semgrep users.
