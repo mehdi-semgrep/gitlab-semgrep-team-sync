@@ -25,6 +25,7 @@ On gitlab.com and Semgrep's cloud platform, with a small test group, in December
 | The identity map overriding the username match | The person was reported as not found |
 | A subgroup as the root, with someone inheriting access from above | Stopped at the check with exit code 2 |
 | A sustained run | 40 extra teams created in 90 seconds with 80 spaced write calls, none refused; a second run changed nothing; all 40 deleted in 92 seconds once the removal limit was raised |
+| Two top-level groups in one run | Teams for both were created and kept, a group of the first invited into a project of the second gave the capped role, the check passed on every project, and a second run changed nothing. A run naming only one of the groups planned to delete the other's teams, as documented |
 | The removal limit stopping a run | Nothing was written |
 | A rename in GitLab | Once Semgrep has synced its project list, the same Semgrep project carries the new name and address |
 | The scheduled GitLab CI pipeline, with the run record as an artifact | Run on gitlab.com shared runners |
@@ -48,7 +49,6 @@ The suite has 328 tests. It includes 200 randomly generated group trees for whic
 - **Self-managed GitLab.** The tool takes `--gitlab-url`, but only gitlab.com has been used.
 - **A group invited from outside the mirrored group.** Handled by reading that group's member list, with a warning; not seen live.
 - **Custom roles** and **project visibility** (`internal`, `public`). Custom roles are read by their base role. Access that comes only from a project being internal or public is not mirrored.
-- **Several top-level groups applied together.** Reading two groups in one run, with invites between them followed, was checked live without writing. An apply across two real top-level groups has not been done.
 - **Two runs at the same moment.** The pipeline's one-at-a-time setting has not been seen holding a second run back.
 - **Memberships with an expiry date.** They should drop out when GitLab stops listing them; not observed.
 - **Email matching for enterprise users**, since the test group had no verified domain.
