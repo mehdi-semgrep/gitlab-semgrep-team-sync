@@ -71,7 +71,12 @@ The first run has no removals, so the removal limit does not come into play. The
 
 **Step 4. Confirm with a real person.** Ask one non-admin user to open Semgrep and check that they see the projects they should, and none they should not. Then run `apply` again: it should report `Nothing to apply`.
 
-Point `--root` at a top-level group. A subgroup is not supported as the root: people who inherit access from the groups above it are not read, so the check against GitLab's member lists fails and the run stops with exit code 2. To go step by step instead, stay on `plan` until the output looks right for the whole group.
+Point `--root` at a top-level group, and use one root per Semgrep deployment.
+
+- A subgroup is not supported as the root. Access that people inherit from the groups above it is not read; as soon as one person has such access, the check against GitLab's member lists fails and the run stops with exit code 2.
+- Do not run the tool against the same Semgrep deployment with two different roots. Each run treats the managed teams it does not find under its own root as no longer needed and deletes them.
+
+To go step by step instead, stay on `plan` until the output looks right for the whole group.
 
 ## 4. Put it on a schedule
 
