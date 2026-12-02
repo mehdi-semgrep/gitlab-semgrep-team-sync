@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Snapshots hold real user names and ids.
+snapshot*.json
+!examples/*.json
+# Run records hold real user names and ids.
+runs/
+.uv-cache/

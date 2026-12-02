@@ -1,0 +1,77 @@
+# Runs the tests on every push, and the team sync on a schedule.
+#
+# Set these under Settings > CI/CD > Variables before the first scheduled run:
+#   GITLAB_TOKEN         masked, protected. GitLab token with the read_api scope only.
+#   SEMGREP_API_TOKEN    masked, protected. Semgrep API token with the Web API scope.
+#   SYNC_GITLAB_GROUP    the GitLab group to mirror: full path or numeric id.
+#   SEMGREP_DEPLOYMENT   numeric Semgrep deployment id.
+# Optional: SYNC_MAX_REMOVALS (default 25), SYNC_IDENTITY_MAP (a "File" type variable: GitLab username -> email).
+#
+# Then add a schedule under Build > Pipeline schedules on the default branch. The time between
+# runs is the longest a removed GitLab access can survive in Semgrep.
+
+stages: [test, sync]
+
+# One pipeline per change: a merge request pipeline when a merge request is open, a branch pipeline otherwise.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  # Pinned by digest, not by tag. To update: pick a release at least a week old and replace both parts.
+  image: ghcr.io/astral-sh/uv:0.11.32-python3.12-trixie-slim@sha256:519357e414a4240af8b3ac657466c20f9d6041b5a3ce999d96fa9d576ef7fd29
+  before_script:
+    - uv sync --frozen
+  cache:
+    key:
+      files: [uv.lock]
+    paths: [.uv-cache]
+
+variables:
+  UV_CACHE_DIR: .uv-cache
+  UV_LINK_MODE: copy
+  GITLAB_URL: $CI_SERVER_URL
+
+test:
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - when: always
+  script:
+    - uv run pytest -q
+
+# Shows what would change and writes nothing. Start it by hand from the default branch.
+plan:
+  stage: sync
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  resource_group: semgrep-team-sync
+  script:
+    - uv run gitlab-team-sync plan --root "$SYNC_GITLAB_GROUP" --semgrep-deployment "$SEMGREP_DEPLOYMENT"
+      --max-removals "${SYNC_MAX_REMOVALS:-25}" ${SYNC_IDENTITY_MAP:+--identity-map "$SYNC_IDENTITY_MAP"}
+
+# The scheduled run. Exit codes: 0 done, 1 error or not applied as planned,
+# 2 the teams do not reproduce GitLab's access (nothing written), 3 too many removals (nothing written).
+sync:
+  stage: sync
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  # One run at a time: a second pipeline waits for the first to finish.
+  resource_group: semgrep-team-sync
+  interruptible: false
+  timeout: 2h
+  script:
+    - uv run gitlab-team-sync apply --root "$SYNC_GITLAB_GROUP" --semgrep-deployment "$SEMGREP_DEPLOYMENT"
+      --max-removals "${SYNC_MAX_REMOVALS:-25}" --record-dir runs ${SYNC_IDENTITY_MAP:+--identity-map "$SYNC_IDENTITY_MAP"}
+  artifacts:
+    # The run record, kept whether the run succeeded or not. It holds GitLab usernames:
+    # keep this project private, and copy records elsewhere if you need them longer.
+    when: always
+    paths: [runs/]
+    expire_in: 90 days

@@ -1,0 +1,27 @@
+[project]
+name = "gitlab-semgrep-team-sync"
+version = "0.1.0"
+description = "Sync effective GitLab access (members, inherited access and invited groups) into Semgrep teams"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27"]
+
+[project.scripts]
+gitlab-team-sync = "gitlab_team_sync.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "respx>=0.21"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gitlab_team_sync"]
+
+[tool.uv]
+# Supply-chain guard: ignore package releases newer than a week.
+exclude-newer = "1 week"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
